@@ -12,7 +12,7 @@ If the raw URL serves an older copy (GitHub's raw CDN caches for a few minutes),
 curl -fsSL https://cdn.jsdelivr.net/gh/alavenosco-gif/paperclip-termux@main/pc-setup.sh -o ~/pc-setup.sh && bash ~/pc-setup.sh
 ```
 
-Check which version you got with `head -2 ~/pc-setup.sh`: it should say `# paperclip-termux v8`. The first line of output reads `== v8 1/4 packages`.
+Check which version you got with `head -2 ~/pc-setup.sh`: it should say `# paperclip-termux v9`. The first line of output reads `== v9 1/4 packages`.
 
 Paperclip is MIT software from github.com/paperclipai/paperclip. It runs at
 http://127.0.0.1:3100 on that phone only; nothing is exposed to the network.
@@ -20,6 +20,14 @@ http://127.0.0.1:3100 on that phone only; nothing is exposed to the network.
 ## First run, after the installer finishes
 
 1. `bash ~/pc-start.sh`
+
+If that prints `Run: bash ~/pc-setup.sh`, you have an old copy of the start script from
+before v9. Replace it with:
+
+```
+curl -fsSL https://raw.githubusercontent.com/alavenosco-gif/paperclip-termux/main/pc-start.sh -o ~/pc-start.sh && bash ~/pc-start.sh
+```
+
 2. Open http://127.0.0.1:3100 in the phone browser.
 3. Finish the first-run wizard: it creates the company and the first agent.
 4. Connect one model on that agent (OpenRouter, or a GLM key through a custom gateway,
