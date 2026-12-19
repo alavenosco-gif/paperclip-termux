@@ -1,10 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# paperclip-termux v7
+# paperclip-termux v8
 set -e
 trap 'echo "!! stopped at line $LINENO (exit $?)"' ERR
+T="${TMPDIR:-${PREFIX:-$HOME}/tmp}"
+[ -d "$T" ] || T="$HOME"
 say(){ printf '\n== %s\n' "$*"; }
 die(){ printf '\n!! %s\n' "$*"; exit 1; }
-say "v7 1/4 packages"
+say "v8 1/4 packages"
 pkg install -y postgresql proot-distro >/dev/null 2>&1 || pkg install -y postgresql proot-distro
 command -v initdb >/dev/null 2>&1 || die "postgresql missing: pkg install postgresql"
 command -v proot-distro >/dev/null 2>&1 || die "proot-distro missing: pkg install proot-distro"
@@ -25,11 +27,12 @@ fi
 echo "PREFIX=$PREFIX"
 distro_installed(){
   proot-distro login debian -- true >/dev/null 2>&1 && { echo "debian: login probe succeeded"; return 0; }
-  proot-distro list >/tmp/pd-list.txt 2>&1 || true
-  if awk 'tolower($0) ~ /installed/ {f=1; next} f && /^[[:space:]]*$/ {f=0} f' /tmp/pd-list.txt | grep -qiE '(^|[[:space:]*+-])debian([[:space:]]|$)'; then
+  local listout
+  listout="$(proot-distro list 2>&1 || true)"
+  if printf '%s\n' "$listout" | awk 'tolower($0) ~ /installed/ {f=1; next} f && /^[[:space:]]*$/ {f=0} f' | grep -qiE '(^|[[:space:]*+-])debian([[:space:]]|$)'; then
     echo "debian: listed under installed containers"; return 0
   fi
-  if grep -qiE '^[[:space:]]*[*+-][[:space:]]*debian[[:space:]]*$' /tmp/pd-list.txt; then
+  if printf '%s\n' "$listout" | grep -qiE '^[[:space:]]*[*+-][[:space:]]*debian[[:space:]]*$'; then
     echo "debian: marked in proot-distro list"; return 0
   fi
   return 1
@@ -38,10 +41,10 @@ if distro_installed; then
   say "debian already there, skipping the install"
 else
   say "installing debian: about 300 MB, 3-10 minutes. do not close termux"
-  proot-distro install debian >/tmp/pd-install.log 2>&1 || true
-  tail -5 /tmp/pd-install.log
+  proot-distro install debian >"$T/pd-install.log" 2>&1 || true
+  tail -5 "$T/pd-install.log"
   if ! distro_installed; then
-    if grep -qi 'already exists' /tmp/pd-install.log; then
+    if grep -qi 'already exists' "$T/pd-install.log"; then
       echo "proot-distro says debian already exists, continuing"
     else
       echo "!! proot-distro install debian did not produce a rootfs; its output above"
@@ -123,7 +126,14 @@ chmod +x "$HOME/pc-start.sh"
 say "4/4 paperclip in debian: 10-20 min, about 2 GB"
 proot-distro login debian --bind "$HOME:/hosthome" -- bash /hosthome/pc-inner.sh || true
 say "result"
-proot-distro login debian -- bash -lc 'if [ -f /root/pc-inner.ok ]; then echo RESULT_OK; else echo RESULT_FAILED; tail -30 /root/npm.log 2>/dev/null; tail -15 /root/npm-check.log 2>/dev/null; tail -15 /root/onboard.log 2>/dev/null; fi' | tee /tmp/pc-result.txt
-grep -q RESULT_OK /tmp/pc-result.txt || die "debian step did not finish, see lines above"
-say "done. start with: bash ~/pc-start.sh"
-say "then open http://127.0.0.1:3100"
+res="$(proot-distro login debian -- bash -lc 'if [ -f /root/pc-inner.ok ]; then echo RESULT_OK; else echo RESULT_FAILED; tail -30 /root/npm.log 2>/dev/null; tail -15 /root/npm-check.log 2>/dev/null; tail -15 /root/onboard.log 2>/dev/null; fi' 2>&1 || true)"
+printf '%s\n' "$res"
+case "$res" in
+  *RESULT_OK*)
+    say "installed. start it with: bash ~/pc-start.sh"
+    say "then open http://127.0.0.1:3100"
+    exit 0;;
+  *)
+    printf '\n!! the debian step did not finish; its own words are above\n'
+    exit 1;;
+esac
