@@ -1,12 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# paperclip-termux v8
+# paperclip-termux v9
 set -e
 trap 'echo "!! stopped at line $LINENO (exit $?)"' ERR
 T="${TMPDIR:-${PREFIX:-$HOME}/tmp}"
 [ -d "$T" ] || T="$HOME"
 say(){ printf '\n== %s\n' "$*"; }
 die(){ printf '\n!! %s\n' "$*"; exit 1; }
-say "v8 1/4 packages"
+say "v9 1/4 packages"
 pkg install -y postgresql proot-distro >/dev/null 2>&1 || pkg install -y postgresql proot-distro
 command -v initdb >/dev/null 2>&1 || die "postgresql missing: pkg install postgresql"
 command -v proot-distro >/dev/null 2>&1 || die "proot-distro missing: pkg install proot-distro"
@@ -71,7 +71,7 @@ node_ok(){
 if ! node_ok; then
   echo "current node: $(command -v node 2>/dev/null || echo none) platform=$(node -p 'process.platform' 2>/dev/null || echo none) version=$(node -v 2>/dev/null || echo none)"
   echo "installing linux arm64 node into /usr/local"
-  cd /tmp
+  cd /root
   curl -fsSLO https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz || { echo "node download failed"; exit 1; }
   tar -xJf node-v24.24.0-linux-arm64.tar.xz -C /usr/local --strip-components=1 || { echo "node extract failed"; exit 1; }
 fi
@@ -117,9 +117,12 @@ INNER
 cat > "$HOME/pc-start.sh" <<'START'
 #!/data/data/com.termux/files/usr/bin/bash
 PGD="$HOME/pgdata"
-[ -d "$PREFIX/var/lib/proot-distro/installed-rootfs/debian" ] || { echo "Run: bash ~/pc-setup.sh"; exit 1; }
-pg_ctl -D "$PGD" status >/dev/null 2>&1 || pg_ctl -D "$PGD" -o "-c listen_addresses=127.0.0.1 -p 5432" -l "$HOME/pg.log" -w start >/dev/null
+if ! pg_ctl -D "$PGD" status >/dev/null 2>&1; then
+  pg_ctl -D "$PGD" -o "-c listen_addresses=127.0.0.1 -p 5432" -l "$HOME/pg.log" -w start >/dev/null || {
+    echo "postgres did not start. Log: $HOME/pg.log"; exit 1; }
+fi
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+echo "starting paperclip on http://127.0.0.1:3100  (Ctrl-C to stop)"
 exec proot-distro login debian --bind "$HOME:/hosthome" -- bash -lc 'export DATABASE_URL="postgres://paperclip@127.0.0.1:5432/paperclip" PAPERCLIP_NO_BROWSER=1; cd /root; paperclipai run'
 START
 chmod +x "$HOME/pc-start.sh"
