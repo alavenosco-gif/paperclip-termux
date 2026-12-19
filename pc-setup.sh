@@ -1,10 +1,10 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# paperclip-termux v5
+# paperclip-termux v6
 set -e
 trap 'echo "!! stopped at line $LINENO (exit $?)"' ERR
 say(){ printf '\n== %s\n' "$*"; }
 die(){ printf '\n!! %s\n' "$*"; exit 1; }
-say "v5 1/4 packages"
+say "v6 1/4 packages"
 pkg install -y postgresql proot-distro >/dev/null 2>&1 || pkg install -y postgresql proot-distro
 command -v initdb >/dev/null 2>&1 || die "postgresql missing: pkg install postgresql"
 command -v proot-distro >/dev/null 2>&1 || die "proot-distro missing: pkg install proot-distro"
@@ -18,12 +18,36 @@ pg_ctl -D "$PGD" status >/dev/null 2>&1 || pg_ctl -D "$PGD" -o "-c listen_addres
 createdb -h 127.0.0.1 -p 5432 -U paperclip paperclip 2>/dev/null || true
 say "postgres ready on 127.0.0.1:5432"
 say "3/4 debian"
-R="$PREFIX/var/lib/proot-distro/installed-rootfs/debian"
-if [ ! -d "$R" ]; then
-  say "installing debian: about 300 MB, 3-10 minutes. do not close termux"
-  proot-distro install debian || die "proot-distro install debian failed; rerun this script"
+if [ -z "${PREFIX:-}" ]; then
+  PREFIX="$(cd "$(dirname "$(command -v proot-distro)")/.." 2>/dev/null && pwd)"
+  export PREFIX
 fi
-[ -d "$R" ] || die "Debian rootfs missing after install"
+echo "PREFIX=$PREFIX"
+distro_installed(){
+  if proot-distro login debian -- true >/dev/null 2>&1; then echo "debian installed (login works)"; return 0; fi
+  if proot-distro list --installed >/tmp/pd-list.txt 2>/dev/null; then
+    grep -qiE '^[[:space:]*+~-]*debian([[:space:]]|$)' /tmp/pd-list.txt && { echo "debian installed (proot-distro list)"; return 0; }
+  fi
+  for base in "${PREFIX:-}" "$HOME/../usr" "/data/data/com.termux/files/usr"; do
+    [ -n "$base" ] || continue
+    if [ -d "$base/var/lib/proot-distro/installed-rootfs/debian" ]; then
+      echo "debian installed ($base/var/lib/proot-distro/installed-rootfs/debian)"
+      return 0
+    fi
+  done
+  return 1
+}
+if distro_installed; then
+  say "debian already there, skipping the install"
+else
+  say "installing debian: about 300 MB, 3-10 minutes. do not close termux"
+  proot-distro install debian >/tmp/pd-install.log 2>&1 || true
+  tail -5 /tmp/pd-install.log
+  if ! distro_installed; then
+    echo "!! proot-distro install debian did not produce a rootfs; its output above"
+    exit 1
+  fi
+fi
 cat > "$HOME/pc-inner.sh" <<'INNER'
 set -e
 trap 'echo "!! inner stopped at line $LINENO"' ERR
